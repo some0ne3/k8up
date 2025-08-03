@@ -30,6 +30,8 @@ const (
 
 	RestUserEnvName     = "USER"
 	RestPasswordEnvName = "PASSWORD"
+
+	RcloneConfigEnvName = "RCLONE_CONFIG"
 )
 
 var (

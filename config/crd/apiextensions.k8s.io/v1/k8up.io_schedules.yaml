@@ -245,6 +245,36 @@ spec:
                           mountPath:
                             type: string
                         type: object
+                      rclone:
+                        properties:
+                          rcloneConfigOptions:
+                            additionalProperties:
+                              description: SecretKeySelector selects a key of a Secret.
+                              properties:
+                                key:
+                                  description: The key of the secret to select from.  Must
+                                    be a valid secret key.
+                                  type: string
+                                name:
+                                  description: |-
+                                    Name of the referent.
+                                    More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#names
+                                    TODO: Add other useful fields. apiVersion, kind, uid?
+                                  type: string
+                                optional:
+                                  description: Specify whether the Secret or its key
+                                    must be defined
+                                  type: boolean
+                              required:
+                              - key
+                              type: object
+                              x-kubernetes-map-type: atomic
+                            type: object
+                          remoteName:
+                            type: string
+                          repoPath:
+                            type: string
+                        type: object
                       repoPasswordSecretRef:
                         description: RepoPasswordSecretRef references a secret key
                           to look up the restic repository password
@@ -1182,6 +1212,36 @@ spec:
                       mountPath:
                         type: string
                     type: object
+                  rclone:
+                    properties:
+                      rcloneConfigOptions:
+                        additionalProperties:
+                          description: SecretKeySelector selects a key of a Secret.
+                          properties:
+                            key:
+                              description: The key of the secret to select from.  Must
+                                be a valid secret key.
+                              type: string
+                            name:
+                              description: |-
+                                Name of the referent.
+                                More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#names
+                                TODO: Add other useful fields. apiVersion, kind, uid?
+                              type: string
+                            optional:
+                              description: Specify whether the Secret or its key must
+                                be defined
+                              type: boolean
+                          required:
+                          - key
+                          type: object
+                          x-kubernetes-map-type: atomic
+                        type: object
+                      remoteName:
+                        type: string
+                      repoPath:
+                        type: string
+                    type: object
                   repoPasswordSecretRef:
                     description: RepoPasswordSecretRef references a secret key to
                       look up the restic repository password
@@ -1563,6 +1623,36 @@ spec:
                       local:
                         properties:
                           mountPath:
+                            type: string
+                        type: object
+                      rclone:
+                        properties:
+                          rcloneConfigOptions:
+                            additionalProperties:
+                              description: SecretKeySelector selects a key of a Secret.
+                              properties:
+                                key:
+                                  description: The key of the secret to select from.  Must
+                                    be a valid secret key.
+                                  type: string
+                                name:
+                                  description: |-
+                                    Name of the referent.
+                                    More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#names
+                                    TODO: Add other useful fields. apiVersion, kind, uid?
+                                  type: string
+                                optional:
+                                  description: Specify whether the Secret or its key
+                                    must be defined
+                                  type: boolean
+                              required:
+                              - key
+                              type: object
+                              x-kubernetes-map-type: atomic
+                            type: object
+                          remoteName:
+                            type: string
+                          repoPath:
                             type: string
                         type: object
                       repoPasswordSecretRef:
@@ -2451,6 +2541,36 @@ spec:
                       local:
                         properties:
                           mountPath:
+                            type: string
+                        type: object
+                      rclone:
+                        properties:
+                          rcloneConfigOptions:
+                            additionalProperties:
+                              description: SecretKeySelector selects a key of a Secret.
+                              properties:
+                                key:
+                                  description: The key of the secret to select from.  Must
+                                    be a valid secret key.
+                                  type: string
+                                name:
+                                  description: |-
+                                    Name of the referent.
+                                    More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#names
+                                    TODO: Add other useful fields. apiVersion, kind, uid?
+                                  type: string
+                                optional:
+                                  description: Specify whether the Secret or its key
+                                    must be defined
+                                  type: boolean
+                              required:
+                              - key
+                              type: object
+                              x-kubernetes-map-type: atomic
+                            type: object
+                          remoteName:
+                            type: string
+                          repoPath:
                             type: string
                         type: object
                       repoPasswordSecretRef:
@@ -3477,6 +3597,36 @@ spec:
                           mountPath:
                             type: string
                         type: object
+                      rclone:
+                        properties:
+                          rcloneConfigOptions:
+                            additionalProperties:
+                              description: SecretKeySelector selects a key of a Secret.
+                              properties:
+                                key:
+                                  description: The key of the secret to select from.  Must
+                                    be a valid secret key.
+                                  type: string
+                                name:
+                                  description: |-
+                                    Name of the referent.
+                                    More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#names
+                                    TODO: Add other useful fields. apiVersion, kind, uid?
+                                  type: string
+                                optional:
+                                  description: Specify whether the Secret or its key
+                                    must be defined
+                                  type: boolean
+                              required:
+                              - key
+                              type: object
+                              x-kubernetes-map-type: atomic
+                            type: object
+                          remoteName:
+                            type: string
+                          repoPath:
+                            type: string
+                        type: object
                       repoPasswordSecretRef:
                         description: RepoPasswordSecretRef references a secret key
                           to look up the restic repository password
@@ -4381,6 +4531,36 @@ spec:
                       local:
                         properties:
                           mountPath:
+                            type: string
+                        type: object
+                      rclone:
+                        properties:
+                          rcloneConfigOptions:
+                            additionalProperties:
+                              description: SecretKeySelector selects a key of a Secret.
+                              properties:
+                                key:
+                                  description: The key of the secret to select from.  Must
+                                    be a valid secret key.
+                                  type: string
+                                name:
+                                  description: |-
+                                    Name of the referent.
+                                    More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#names
+                                    TODO: Add other useful fields. apiVersion, kind, uid?
+                                  type: string
+                                optional:
+                                  description: Specify whether the Secret or its key
+                                    must be defined
+                                  type: boolean
+                              required:
+                              - key
+                              type: object
+                              x-kubernetes-map-type: atomic
+                            type: object
+                          remoteName:
+                            type: string
+                          repoPath:
                             type: string
                         type: object
                       repoPasswordSecretRef:

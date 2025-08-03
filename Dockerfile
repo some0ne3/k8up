@@ -9,6 +9,7 @@ COPY go.mod fetch_restic.sh ./
 RUN ./fetch_restic.sh /usr/local/bin/restic \
     && /usr/local/bin/restic version
 
+FROM rclone/rclone:latest as rclone
 FROM docker.io/library/alpine:3.20 as k8up
 
 ENTRYPOINT ["k8up"]
@@ -26,6 +27,7 @@ RUN apk add --update --no-cache \
 ENV RESTIC_BINARY=/usr/local/bin/restic
 
 COPY --from=restic /usr/local/bin/restic $RESTIC_BINARY
+COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
 COPY k8up /usr/local/bin/
 
 RUN chmod a+x /usr/local/bin/k8up

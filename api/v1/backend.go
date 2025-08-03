@@ -25,6 +25,7 @@ type (
 		Swift   *SwiftSpec             `json:"swift,omitempty"`
 		B2      *B2Spec                `json:"b2,omitempty"`
 		Rest    *RestServerSpec        `json:"rest,omitempty"`
+		RClone  *RCloneSpec            `json:"rclone,omitempty"`
 
 		TLSOptions   *TLSOptions           `json:"tlsOptions,omitempty"`
 		VolumeMounts *[]corev1.VolumeMount `json:"volumeMounts,omitempty"`
@@ -83,7 +84,7 @@ func (in *Backend) IsBackendEqualTo(other *Backend) bool {
 }
 
 func (in *Backend) getSupportedBackends() []BackendInterface {
-	return []BackendInterface{in.Azure, in.B2, in.GCS, in.Local, in.Rest, in.S3, in.Swift}
+	return []BackendInterface{in.Azure, in.B2, in.GCS, in.Local, in.Rest, in.S3, in.Swift, in.RClone}
 }
 
 // IsNil returns true if the given value is nil using reflect.
@@ -281,6 +282,32 @@ func (in *RestServerSpec) EnvVars(vars map[string]*corev1.EnvVarSource) map[stri
 func (in *RestServerSpec) String() string {
 	protocol, url, _ := strings.Cut(in.URL, "://")
 	return fmt.Sprintf("rest:%s://%s:%s@%s", protocol, "$(USER)", "$(PASSWORD)", url)
+}
+
+type RCloneSpec struct {
+	RemoteName          string                               `json:"remoteName,omitempty"`
+	RepoPath            string                               `json:"repoPath,omitempty"`
+	RcloneConfigOptions map[string]*corev1.SecretKeySelector `json:"rcloneConfigOptions,omitempty"`
+}
+
+// EnvVars returns the env vars for this backend.
+func (in *RCloneSpec) EnvVars(vars map[string]*corev1.EnvVarSource) map[string]*corev1.EnvVarSource {
+	for opt, secretRef := range in.RcloneConfigOptions {
+		// Build an env‐var name like RCLONE_CONFIG_<REMOTE>_<OPTION>
+		name := fmt.Sprintf(
+			"%s_%s_%s",
+			cfg.RcloneConfigEnvName,
+			strings.ToUpper(in.RemoteName),
+			strings.ToUpper(opt),
+		)
+		addEnvVarFromSecret(vars, name, secretRef)
+	}
+	return vars
+}
+
+// String returns "rclone:remoteName:repoPath"
+func (in *RCloneSpec) String() string {
+	return fmt.Sprintf("rclone:%s:%s", in.RemoteName, in.RepoPath)
 }
 
 type TLSOptions struct {
