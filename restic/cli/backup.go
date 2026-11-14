@@ -129,7 +129,7 @@ func (r *Restic) sendBackupStats(summary logging.BackupSummary, errorCount int, 
 
 // sendSnapshotList sends the current list of snapshots to a webhook and the k8s cluster
 func (r *Restic) sendSnapshotList() {
-	err := r.Snapshots(nil)
+	err := r.Snapshots(nil, nil)
 	if err != nil {
 		r.logger.Error(err, "cannot fetch current snapshot list for webhook")
 	}
@@ -144,6 +144,11 @@ func (r *Restic) sendSnapshotList() {
 		r.logger.Error(err, "webhook send failed")
 	}
 
+	if cfg.Config.SkipSnapshotSync {
+		r.logger.Info("snapshot CR synchronization is disabled, skipping")
+		return
+	}
+
 	err = kubernetes.SyncSnapshotList(r.ctx, r.snapshots, cfg.Config.Hostname, cfg.Config.ResticRepository, r.logger)
 	if err != nil {
 		r.logger.Error(err, "cannot sync snapshots to the cluster")
@@ -152,20 +157,13 @@ func (r *Restic) sendSnapshotList() {
 
 func (r *Restic) triggerBackup(logger logr.Logger, tags ArrayOpts, opts CommandOptions, data *kubernetes.ExecData) error {
 	if len(tags) > 0 {
-		opts.Args = append(opts.Args, tags.BuildArgs()...)
+		opts.Args = append(opts.Args, tags.BuildArgs("--tag")...)
 	}
 
 	cmd := NewCommand(r.ctx, logger, opts)
 	cmd.Configure()
 
 	cmd.Start()
-
-	// All std* io has to be finished before calling Wait() as it will block
-	// otherwise.
-	if data != nil {
-		// wait for data to finish writing, before waiting for the command
-		<-data.Done
-	}
 
 	cmd.Wait()
 

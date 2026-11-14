@@ -13,16 +13,19 @@ OPTIONS:
    --restore                                                                      Set, if the container should attempt a restore (default: false)
    --archive                                                                      Set, if the container should do an archive (default: false)
    --tag value [ --tag value ]                                                    List of tags to consider for given operation
+   --path value [ --path value ]                                                  List of paths a snapshot has to include for given operation
    --backupCommandAnnotation value                                                Defines the command to invoke when doing a backup via STDOUT. [$BACKUPCOMMAND_ANNOTATION]
    --fileExtensionAnnotation value                                                Defines the file extension to use for STDOUT backups. [$FILEEXTENSION_ANNOTATION]
    --backucontainerannotation value                                               set the annotation name that specify the backup container inside the Pod (default: "k8up.io/backupcommand-container") [$BACKUP_CONTAINERANNOTATION]
    --skipPreBackup                                                                If the job should skip the backup command and only backup volumes. (default: false) [$SKIP_PREBACKUP]
+   --skipSnapshotSync                                                             If set, skip synchronizing Snapshot custom resources to the cluster after backup or prune operations. Webhook notifications are still sent. (default: false) [$BACKUP_SKIP_SNAPSHOT_SYNC]
    --promURL value                                                                Sets the URL of a prometheus push gateway to report metrics. [$PROM_URL]
    --clusterName value                                                            Sets the Kubernetes cluster name for grouping metrics in push gateway [$CLUSTER_NAME]
    --webhookURL value, --statsURL value                                           Sets the URL of a server which will retrieve a webhook after the action completes. [$STATS_URL]
    --backupDir value                                                              Set from which directory the backup should be performed. (default: "/data") [$BACKUP_DIR]
    --restoreDir value                                                             Set to which directory the restore should be performed. (default: "/data") [$RESTORE_DIR]
    --restoreFilter value                                                          Simple filter to define what should get restored. For example the PVC name
+   --restoreTimeFilter value                                                      Simple filter to define a timestamp (prefix, YYYY-MM-DD hh:mm:ss) for snapshot selection instead of latest (or latest if nothing matches)
    --restoreSnap value                                                            Snapshot ID, if empty takes the latest snapshot
    --restoreType value                                                            Type of this restore, 'folder' or 's3'
    --restoreS3AccessKey value                                                     S3 access key used to connect to the S3 endpoint when restoring [$RESTORE_ACCESSKEYID]
@@ -47,6 +50,7 @@ OPTIONS:
    --iExclude pattern [ --iExclude pattern ]                                      In backup, passed to restic: same as --exclude pattern but ignores the casing of filenames [$RESTIC_IEXCLUDE]
    --iExcludeFile pattern [ --iExcludeFile pattern ]                              In backup, passed to restic: same as --exclude-file pattern but ignores the casing of filenames [$RESTIC_IEXCLUDE_FILE]
    --oneFileSystem                                                                In backup, passed to restic: exclude other file systems, don't cross filesystem boundaries and subvolumes (default: false) [$RESTIC_ONE_FILESYSTEM]
+   --delete                                                                       Deletes files from target if they do not exist in snapshot (default: false)
    --keepLatest value                                                             While pruning, keep at the latest snapshot (default: 0) [$KEEP_LAST, $KEEP_LATEST]
    --keepHourly value                                                             While pruning, keep hourly snapshots (default: 0) [$KEEP_HOURLY]
    --keepDaily value                                                              While pruning, keep daily snapshots (default: 0) [$KEEP_DAILY]
@@ -66,4 +70,5 @@ OPTIONS:
    --caCert value                                                                 The certificate authority file path [$CA_CERT_FILE]
    --clientCert value                                                             The client certificate file path [$CLIENT_CERT_FILE]
    --clientKey value                                                              The client private key file path [$CLIENT_KEY_FILE]
+   --insecure-allow-podexec-spdy-fallback                                         enable fallback to SPDY connections for data streaming used by application aware backups. Might need to be enabled if the cluster has Kubernetes version 1.30 or lower. K8up uses WebSockets by default. CAUTION: Has been observed to cause silent data corruption in some network setups, use at own risk! (default: false) [$INSECURE_ALLOW_PODEXEC_SPDY_FALLBACK]
    --help, -h                                                                     show help (default: false)

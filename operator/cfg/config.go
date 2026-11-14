@@ -32,6 +32,8 @@ const (
 	RestPasswordEnvName = "PASSWORD"
 
 	RcloneConfigEnvName = "RCLONE_CONFIG"
+
+	InsecureAllowPodExecSPDYFallback = "INSECURE_ALLOW_PODEXEC_SPDY_FALLBACK"
 )
 
 var (
@@ -75,6 +77,7 @@ type Configuration struct {
 	GlobalMemoryResourceRequest      string
 	GlobalMemoryResourceLimit        string
 	BackupImage                      string
+	BackupImagePullSecret            string
 	BackupCommandRestic              []string
 	MetricsBindAddress               string
 	PodExecRoleName                  string
@@ -82,7 +85,11 @@ type Configuration struct {
 	PromURL                          string
 	ClusterName                      string
 	RestartPolicy                    string
+	RepositorySecretName             string
 	SkipWithoutAnnotation            bool
+	SkipSnapshotSync                 bool
+	EnableRelaxedScheduling          bool
+	InsecureAllowPodExecSPDYFallback bool
 
 	// Enabling this will ensure there is only one active controller manager.
 	EnableLeaderElection bool

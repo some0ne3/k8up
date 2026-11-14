@@ -1,11 +1,13 @@
 package v1
 
 import (
+	"context"
 	"fmt"
 	"reflect"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/k8up-io/k8up/v2/operator/cfg"
 )
@@ -63,7 +65,6 @@ func (in *Backend) GetCredentialEnv() map[string]*corev1.EnvVarSource {
 // String returns the string representation of the repository. If no repo is
 // defined it'll return empty string.
 func (in *Backend) String() string {
-
 	for _, backend := range in.getSupportedBackends() {
 		if IsNil(backend) {
 			continue
@@ -71,7 +72,14 @@ func (in *Backend) String() string {
 		return backend.String()
 	}
 	return ""
+}
 
+// ResolveSecretRefs resolves Secret-backed repository fields in place.
+func (in *Backend) ResolveSecretRefs(ctx context.Context, reader client.Reader, namespace, secretName string) error {
+	if in == nil || in.S3 == nil {
+		return nil
+	}
+	return in.S3.ResolveSecretRefs(ctx, reader, namespace, secretName)
 }
 
 // IsBackendEqualTo returns true if the restic repository string is equal to the other's string.
@@ -90,7 +98,7 @@ func (in *Backend) getSupportedBackends() []BackendInterface {
 // IsNil returns true if the given value is nil using reflect.
 func IsNil(v interface{}) bool {
 	// Unfortunately "v == nil" doesn't work with Interfaces, since they are tuples containing type and value.
-	return v == nil || (reflect.ValueOf(v).Kind() == reflect.Ptr && reflect.ValueOf(v).IsNil())
+	return v == nil || (reflect.ValueOf(v).Kind() == reflect.Pointer && reflect.ValueOf(v).IsNil())
 }
 
 func addEnvVarFromSecret(vars map[string]*corev1.EnvVarSource, key string, ref *corev1.SecretKeySelector) {
@@ -99,6 +107,14 @@ func addEnvVarFromSecret(vars map[string]*corev1.EnvVarSource, key string, ref *
 			SecretKeyRef: ref,
 		}
 	}
+}
+
+func secretValue(secret *corev1.Secret, key, field string) (string, error) {
+	value, ok := secret.Data[key]
+	if !ok {
+		return "", fmt.Errorf("secret %s/%s has no key %q for %s", secret.Namespace, secret.Name, key, field)
+	}
+	return string(value), nil
 }
 
 type LocalSpec struct {
@@ -117,9 +133,45 @@ func (in *LocalSpec) String() string {
 
 type S3Spec struct {
 	Endpoint                 string                    `json:"endpoint,omitempty"`
+	EndpointSecretKey        string                    `json:"endpointSecretKey,omitempty"`
 	Bucket                   string                    `json:"bucket,omitempty"`
+	BucketSecretKey          string                    `json:"bucketSecretKey,omitempty"`
 	AccessKeyIDSecretRef     *corev1.SecretKeySelector `json:"accessKeyIDSecretRef,omitempty"`
 	SecretAccessKeySecretRef *corev1.SecretKeySelector `json:"secretAccessKeySecretRef,omitempty"`
+}
+
+// ResolveSecretRefs replaces configured endpoint and bucket Secret references
+// with their values before the repository string is used to create a Job.
+func (in *S3Spec) ResolveSecretRefs(ctx context.Context, reader client.Reader, namespace, secretName string) error {
+	if in == nil || (in.EndpointSecretKey == "" && in.BucketSecretKey == "") {
+		return nil
+	}
+
+	secret := &corev1.Secret{}
+	if err := reader.Get(ctx, client.ObjectKey{Namespace: namespace, Name: secretName}, secret); err != nil {
+		return fmt.Errorf("get repository Secret %s/%s: %w", namespace, secretName, err)
+	}
+
+	endpoint := in.Endpoint
+	if in.EndpointSecretKey != "" {
+		var err error
+		endpoint, err = secretValue(secret, in.EndpointSecretKey, "S3 endpoint")
+		if err != nil {
+			return err
+		}
+	}
+	bucket := in.Bucket
+	if in.BucketSecretKey != "" {
+		var err error
+		bucket, err = secretValue(secret, in.BucketSecretKey, "S3 bucket")
+		if err != nil {
+			return err
+		}
+	}
+
+	in.Endpoint = endpoint
+	in.Bucket = bucket
+	return nil
 }
 
 // EnvVars returns the env vars for this backend.
@@ -136,6 +188,7 @@ func (in *S3Spec) String() string {
 	if in.Endpoint != "" {
 		endpoint = in.Endpoint
 	}
+	endpoint = strings.TrimRight(endpoint, "/")
 
 	bucket := cfg.Config.GlobalS3Bucket
 	if in.Bucket != "" {
@@ -147,6 +200,9 @@ func (in *S3Spec) String() string {
 
 // RestoreEnvVars returns the env vars for this backend when using Restore jobs.
 func (in *S3Spec) RestoreEnvVars() map[string]*corev1.EnvVar {
+	if in == nil {
+		return nil
+	}
 	vars := make(map[string]*corev1.EnvVar)
 	if in.AccessKeyIDSecretRef != nil {
 		vars[cfg.RestoreS3AccessKeyIDEnvName] = &corev1.EnvVar{
@@ -199,7 +255,6 @@ func (in *GCSSpec) EnvVars(vars map[string]*corev1.EnvVarSource) map[string]*cor
 	addEnvVarFromSecret(vars, cfg.GcsProjectIDEnvName, in.ProjectIDSecretRef)
 	addEnvVarFromSecret(vars, cfg.GcsAccessTokenEnvName, in.AccessTokenSecretRef)
 	return vars
-
 }
 
 // String returns "gs:bucket:/"

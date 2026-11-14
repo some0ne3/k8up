@@ -63,11 +63,13 @@ func app() *cli.App {
 
 	return &cli.App{
 		Name:      "k8up",
+		Usage:     "Kubernetes and OpenShift Backup Operator",
 		Version:   version,
 		Compiled:  compiled,
-		Copyright: "(c) 2021 VSHN AG",
+		Copyright: "(c) K8up Authors",
 
-		EnableBashCompletion: true,
+		EnableBashCompletion:      true,
+		DisableSliceFlagSeparator: true,
 
 		Before: before,
 		Flags: []cli.Flag{

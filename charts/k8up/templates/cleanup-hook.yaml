@@ -2,6 +2,7 @@ apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: cleanup-service-account
+  namespace: {{ include "k8up.namespace" . }}
   annotations:
     "helm.sh/hook": post-install,post-upgrade,post-delete
     "helm.sh/hook-weight": "1"
@@ -16,7 +17,6 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
   name: k8up-cleanup-roles
-  namespace: {{ .Release.Namespace }}
   annotations:
     "helm.sh/hook": post-install,post-upgrade,post-delete
     "helm.sh/hook-weight": "2"
@@ -58,7 +58,7 @@ roleRef:
 subjects:
 - kind: ServiceAccount
   name: cleanup-service-account
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ include "k8up.namespace" . }}
 
 ---
 
@@ -66,6 +66,7 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: "{{ .Release.Name }}-cleanup"
+  namespace: {{ include "k8up.namespace" . }}
   labels:
     {{- include "k8up.labels" . | nindent 4 }}
   annotations:
@@ -81,18 +82,22 @@ spec:
     spec:
       restartPolicy: Never
       serviceAccountName: cleanup-service-account
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
       - name: "{{ .Release.Name }}-cleanup"
         image: "{{ include "cleanupImage" . }}"
-        imagePullPolicy: {{ .Values.cleanup.pullPolicy }}
+        imagePullPolicy: {{ if .Values.cleanup.pullPolicy }}{{ .Values.cleanup.pullPolicy }}{{ else }}{{ .Values.image.pullPolicy }}{{ end }}
         command:
           - sh
           - -c
         args:
           - |
-            #!/bin/bash
+            set -eo pipefail
 
             NAMESPACES=$(kubectl get namespace -ojson | jq -r '.items[].metadata.name')
 
@@ -103,3 +108,19 @@ spec:
             done
         securityContext:
           {{- toYaml .Values.securityContext | nindent 12 }}
+        {{- with .Values.cleanup.resources }}
+        resources:
+          {{- toYaml . | nindent 12 }}
+        {{- end }}
+      {{- with .Values.cleanup.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.cleanup.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.cleanup.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

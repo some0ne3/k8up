@@ -61,7 +61,7 @@ func (r *RestoreExecutor) Execute(ctx context.Context) error {
 }
 
 func (r *RestoreExecutor) cleanupOldRestores(ctx context.Context, restore *k8upv1.Restore) {
-	r.CleanupOldResources(ctx, &k8upv1.RestoreList{}, restore.Namespace, restore)
+	r.CleanupOldResources(ctx, &k8upv1.RestoreList{}, restore)
 }
 
 func (r *RestoreExecutor) createRestoreObject(ctx context.Context, restore *k8upv1.Restore) (*batchv1.Job, error) {
@@ -78,9 +78,10 @@ func (r *RestoreExecutor) createRestoreObject(ctx context.Context, restore *k8up
 		restore.Spec.AppendEnvFromToContainer(&batchJob.Spec.Template.Spec.Containers[0])
 
 		volumes, volumeMounts := r.volumeConfig(restore)
-		batchJob.Spec.Template.Spec.Volumes = append(batchJob.Spec.Template.Spec.Volumes, volumes...)
-		batchJob.Spec.Template.Spec.Volumes = append(batchJob.Spec.Template.Spec.Volumes, utils.AttachEmptyDirVolumes(r.restore.Spec.Volumes)...)
-		batchJob.Spec.Template.Spec.Containers[0].VolumeMounts = append(volumeMounts, r.attachTLSVolumeMounts()...)
+		batchJob.Spec.Template.Spec.Volumes = utils.AppendUniqueVolumes(batchJob.Spec.Template.Spec.Volumes, volumes...)
+		batchJob.Spec.Template.Spec.Volumes = utils.AppendUniqueVolumes(batchJob.Spec.Template.Spec.Volumes, utils.AttachEmptyDirVolumes(r.restore.Spec.Volumes)...)
+		batchJob.Spec.Template.Spec.Containers[0].VolumeMounts = utils.AppendUniqueVolumeMounts(batchJob.Spec.Template.Spec.Containers[0].VolumeMounts, volumeMounts...)
+		batchJob.Spec.Template.Spec.Containers[0].VolumeMounts = utils.AppendUniqueVolumeMounts(batchJob.Spec.Template.Spec.Containers[0].VolumeMounts, r.attachTLSVolumeMounts()...)
 
 		args, argsErr := r.setupArgs(restore)
 		batchJob.Spec.Template.Spec.Containers[0].Args = args
@@ -97,15 +98,27 @@ func (r *RestoreExecutor) jobName() string {
 func (r *RestoreExecutor) setupArgs(restore *k8upv1.Restore) ([]string, error) {
 	args := []string{"-varDir", cfg.Config.PodVarDir, "-restore"}
 	if len(restore.Spec.Tags) > 0 {
-		args = append(args, executor.BuildTagArgs(restore.Spec.Tags)...)
+		args = append(args, executor.BuildListArgs("--tag", restore.Spec.Tags)...)
+	}
+
+	if len(restore.Spec.Paths) > 0 {
+		args = append(args, executor.BuildListArgs("--path", restore.Spec.Paths)...)
 	}
 
 	if restore.Spec.RestoreFilter != "" {
 		args = append(args, "-restoreFilter", restore.Spec.RestoreFilter)
 	}
 
+	if restore.Spec.Delete {
+		args = append(args, "--delete")
+	}
+
 	if restore.Spec.Snapshot != "" {
 		args = append(args, "-restoreSnap", restore.Spec.Snapshot)
+	}
+
+	if restore.Spec.RestoreTimeFilter != "" {
+		args = append(args, "-restoreTimeFilter", restore.Spec.RestoreTimeFilter)
 	}
 
 	switch {
@@ -172,8 +185,8 @@ func (r *RestoreExecutor) setupEnvVars(ctx context.Context, restore *k8upv1.Rest
 		for key, value := range restore.Spec.Backend.GetCredentialEnv() {
 			vars.SetEnvVarSource(key, value)
 		}
-		vars.SetString(cfg.ResticRepositoryEnvName, restore.Spec.Backend.String())
 	}
+	vars.SetString(cfg.ResticRepositoryEnvName, r.Repository)
 
 	err := vars.Merge(executor.DefaultEnv(r.Obj.GetNamespace()))
 	if err != nil {

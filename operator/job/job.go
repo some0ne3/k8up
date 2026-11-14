@@ -7,7 +7,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 
-	"github.com/imdario/mergo"
+	"dario.cat/mergo"
 	k8upv1 "github.com/k8up-io/k8up/v2/api/v1"
 	"github.com/k8up-io/k8up/v2/operator/cfg"
 	"github.com/k8up-io/k8up/v2/operator/monitoring"
@@ -94,6 +94,12 @@ func MutateBatchJob(ctx context.Context, batchJob *batchv1.Job, jobObj k8upv1.Jo
 	batchJob.Spec.Template.Spec.Containers[0].Image = cfg.Config.BackupImage
 	batchJob.Spec.Template.Spec.Containers[0].Command = cfg.Config.BackupCommandRestic
 
+	if cfg.Config.BackupImagePullSecret != "" {
+		batchJob.Spec.Template.Spec.ImagePullSecrets = []corev1.LocalObjectReference{
+			{Name: cfg.Config.BackupImagePullSecret},
+		}
+	}
+
 	return controllerruntime.SetControllerReference(jobObj, batchJob, config.Client.Scheme())
 }
 
@@ -129,9 +135,15 @@ func UpdateStatus(ctx context.Context, batchJob *batchv1.Job, obj k8upv1.JobObje
 
 	if HasSucceeded(batchJob.Status.Conditions) {
 		SetSucceeded(ctx, batchJob.Name, batchJob.Namespace, obj.GetType(), &objStatus, message)
+		if scheduleName, ok := obj.GetLabels()[k8upv1.LabelK8upScheduleName]; ok {
+			monitoring.SetScheduleLastJobStatus(batchJob.Namespace, scheduleName, obj.GetType(), true)
+		}
 	}
 	if HasFailed(batchJob.Status.Conditions) {
 		SetFailed(ctx, batchJob.Name, batchJob.Namespace, obj.GetType(), &objStatus, message)
+		if scheduleName, ok := obj.GetLabels()[k8upv1.LabelK8upScheduleName]; ok {
+			monitoring.SetScheduleLastJobStatus(batchJob.Namespace, scheduleName, obj.GetType(), false)
+		}
 	}
 	if HasStarted(batchJob.Status.Conditions) {
 		objStatus.SetStarted(message)

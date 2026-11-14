@@ -1,3 +1,6 @@
+# -- Override the namespace for namespaced resources in this chart.
+namespaceOverride: ""
+
 # -- How many operator pods should run.
 # Note: Operator features leader election for K8s 1.16 and later, so that only 1 pod is reconciling/scheduling jobs.
 # Follower pods reduce interruption time as they're on hot standby when leader is unresponsive.
@@ -10,7 +13,7 @@ image:
   # -- Operator image repository
   repository: k8up-io/k8up
   # -- Operator image tag (version)
-  tag: v2.12.0
+  tag: v2.16.0
 
 imagePullSecrets: []
 serviceAccount:
@@ -52,6 +55,14 @@ k8up:
 
   # -- Specifies whether K8up should ignore PVCs without the backup annotation (by default, `k8up.io/backup`)
   skipWithoutAnnotation: false
+
+  # -- Specifies whether K8up should skip synchronizing Snapshot custom resources to the cluster after backup or prune operations.
+  # When enabled, the operator passes `BACKUP_SKIP_SNAPSHOT_SYNC=true` to backup and prune job pods. Webhook notifications are still sent.
+  skipSnapshotSync: false
+
+  # -- Specifies the name of the Secret that contains repository configuration values (e.g. S3 endpoint and bucket).
+  # Defaults to `k8up-repo` if left empty.
+  repositorySecretName: ""
 
   # -- Specifies the namespace in which K8up's `EffectiveSchedules` are stored.
   # Defaults to release namespace if left empty.
@@ -151,11 +162,23 @@ resources:
     memory: 128Mi
 
 cleanup:
-  # -- Cleanup-job image pull policy
-  pullPolicy: IfNotPresent
-  # -- Cleanup-job image registry
-  registry: docker.io
-  # -- Cleanup-job image repository
-  repository: bitnami/kubectl
-  # -- Cleanup-job image tag (version)
-  tag: latest
+  # -- Cleanup-job image pull policy *deprecated*. Will default to image.pullPolicy
+  pullPolicy: ""
+  # -- Cleanup-job image registry *deprecated*. Will default to image.registry
+  registry: ""
+  # -- Cleanup-job image repository *deprecated*. Will default to image.repository
+  repository: ""
+  # -- Cleanup-job image tag (version) *deprecated*. Will default to image.tag
+  tag: ""
+
+  # -- Cleanup-job resources
+  resources: {}
+
+  # -- Cleanup-job node selector
+  nodeSelector: {}
+
+  # -- Cleanup-job tolerations
+  tolerations: []
+
+  # -- Cleanup-job affinity
+  affinity: {}

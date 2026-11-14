@@ -1,5 +1,8 @@
 .*
-*
-!k8up
-!fetch_restic.sh
-!go.mod
+e2e
+docs
+charts
+config
+envtest
+**/*_test.go
+k8up

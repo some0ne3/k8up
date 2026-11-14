@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"dario.cat/mergo"
 	"github.com/go-logr/logr"
-	"github.com/imdario/mergo"
 	"github.com/k8up-io/k8up/v2/operator/monitoring"
 	"k8s.io/apimachinery/pkg/util/rand"
 	"k8s.io/utils/strings"
@@ -129,6 +129,7 @@ func (s *ScheduleHandler) createJobList(ctx context.Context, sched scheduler.Sch
 		}
 		if !hasSchedule {
 			monitoring.IncRegisteredSchedulesGauge(s.schedule.Namespace)
+			monitoring.CreateLabels(s.schedule.Namespace, jobType)
 		}
 		template := jb.spec.GetDeepCopy()
 		s.mergeWithDefaults(template.GetRunnableSpec())
@@ -153,8 +154,21 @@ func keyOf(schedule *k8upv1.Schedule, jobType k8upv1.JobType) string {
 func (s *ScheduleHandler) executeCronSchedule(ctx context.Context, obj k8upv1.JobObject) {
 	obj.SetNamespace(s.schedule.Namespace)
 	obj.SetName(generateName(obj.GetType(), s.schedule.Name))
-	_ = controllerutil.SetOwnerReference(s.schedule, obj, s.Client.Scheme())
 	log := controllerruntime.LoggerFrom(ctx)
+	// Controller=true is what lets history-limit cleanup scope to siblings of
+	// the same Schedule — see filterByController in operator/executor/generic.go.
+	if err := controllerutil.SetControllerReference(s.schedule, obj, s.Client.Scheme()); err != nil {
+		log.Error(err, "Could not set controller reference", "type", obj.GetType(), "namespace", obj.GetNamespace(), "name", obj.GetName())
+		return
+	}
+
+	labels := obj.GetLabels()
+	if labels == nil {
+		labels = make(map[string]string)
+	}
+	labels[k8upv1.LabelK8upScheduleName] = s.schedule.Name
+	obj.SetLabels(labels)
+
 	err := s.Client.Create(ctx, obj.DeepCopyObject().(client.Object))
 	if err != nil {
 		log.Error(err, "Could not create new object", "type", obj.GetType(), "namespace", obj.GetNamespace(), "name", obj.GetName())

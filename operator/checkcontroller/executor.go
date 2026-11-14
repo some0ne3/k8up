@@ -91,11 +91,12 @@ func (c *CheckExecutor) setupEnvVars(ctx context.Context) []corev1.EnvVar {
 			for key, value := range c.check.Spec.Backend.GetCredentialEnv() {
 				vars.SetEnvVarSource(key, value)
 			}
-			vars.SetString(cfg.ResticRepositoryEnvName, c.check.Spec.Backend.String())
 		}
+		vars.SetString(cfg.ResticRepositoryEnvName, c.Repository)
 	}
 
 	vars.SetString("PROM_URL", cfg.Config.PromURL)
+	vars.SetString("CLUSTER_NAME", cfg.Config.ClusterName)
 
 	err := vars.Merge(executor.DefaultEnv(c.Obj.GetNamespace()))
 	if err != nil {
@@ -106,7 +107,7 @@ func (c *CheckExecutor) setupEnvVars(ctx context.Context) []corev1.EnvVar {
 }
 
 func (c *CheckExecutor) cleanupOldChecks(ctx context.Context, check *k8upv1.Check) {
-	c.CleanupOldResources(ctx, &k8upv1.CheckList{}, check.Namespace, check)
+	c.CleanupOldResources(ctx, &k8upv1.CheckList{}, check)
 }
 
 func (c *CheckExecutor) attachTLSVolumeMounts() []corev1.VolumeMount {

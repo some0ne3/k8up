@@ -55,8 +55,8 @@ func (a *ArchiveExecutor) Execute(ctx context.Context) error {
 
 		batchJob.Spec.Template.Spec.Containers[0].Env = append(batchJob.Spec.Template.Spec.Containers[0].Env, a.setupEnvVars(ctx, a.archive)...)
 		a.archive.Spec.AppendEnvFromToContainer(&batchJob.Spec.Template.Spec.Containers[0])
-		batchJob.Spec.Template.Spec.Containers[0].VolumeMounts = a.attachTLSVolumeMounts()
-		batchJob.Spec.Template.Spec.Volumes = utils.AttachEmptyDirVolumes(a.archive.Spec.Volumes)
+		batchJob.Spec.Template.Spec.Containers[0].VolumeMounts = utils.AppendUniqueVolumeMounts(batchJob.Spec.Template.Spec.Containers[0].VolumeMounts, a.attachTLSVolumeMounts()...)
+		batchJob.Spec.Template.Spec.Volumes = utils.AppendUniqueVolumes(batchJob.Spec.Template.Spec.Volumes, utils.AttachEmptyDirVolumes(a.archive.Spec.Volumes)...)
 
 		batchJob.Spec.Template.Spec.Containers[0].Args = a.setupArgs()
 
@@ -79,7 +79,7 @@ func (a *ArchiveExecutor) jobName() string {
 func (a *ArchiveExecutor) setupArgs() []string {
 	args := []string{"-varDir", cfg.Config.PodVarDir, "-archive", "-restoreType", "s3"}
 	if a.archive.Spec.RestoreSpec != nil && len(a.archive.Spec.Tags) > 0 {
-		args = append(args, executor.BuildTagArgs(a.archive.Spec.Tags)...)
+		args = append(args, executor.BuildListArgs("--tag", a.archive.Spec.Tags)...)
 	}
 	if a.archive.Spec.Backend != nil {
 		args = append(args, utils.AppendTLSOptionsArgs(a.archive.Spec.Backend.TLSOptions)...)
@@ -116,8 +116,8 @@ func (a *ArchiveExecutor) setupEnvVars(ctx context.Context, archive *k8upv1.Arch
 		for key, value := range archive.Spec.Backend.GetCredentialEnv() {
 			vars.SetEnvVarSource(key, value)
 		}
-		vars.SetString(cfg.ResticRepositoryEnvName, archive.Spec.Backend.String())
 	}
+	vars.SetString(cfg.ResticRepositoryEnvName, a.Repository)
 
 	err := vars.Merge(executor.DefaultEnv(a.Obj.GetNamespace()))
 	if err != nil {
@@ -128,7 +128,7 @@ func (a *ArchiveExecutor) setupEnvVars(ctx context.Context, archive *k8upv1.Arch
 }
 
 func (a *ArchiveExecutor) cleanupOldArchives(ctx context.Context, archive *k8upv1.Archive) {
-	a.CleanupOldResources(ctx, &k8upv1.ArchiveList{}, archive.Namespace, archive)
+	a.CleanupOldResources(ctx, &k8upv1.ArchiveList{}, archive)
 }
 
 func (a *ArchiveExecutor) attachTLSVolumeMounts() []corev1.VolumeMount {

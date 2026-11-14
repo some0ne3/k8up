@@ -3,7 +3,7 @@ package executor
 import (
 	"fmt"
 
-	"github.com/imdario/mergo"
+	"dario.cat/mergo"
 	"github.com/k8up-io/k8up/v2/operator/cfg"
 	corev1 "k8s.io/api/core/v1"
 )
@@ -108,11 +108,11 @@ func DefaultEnv(namespace string) EnvVarConverter {
 	return defaults
 }
 
-// BuildTagArgs will prepend "--tag " to every element in the given []string
-func BuildTagArgs(tagList []string) []string {
+// BuildListArgs will prepend the given cliArg space-separated to every element in the given []string
+func BuildListArgs(cliArg string, valueList []string) []string {
 	var args []string
-	for i := range tagList {
-		args = append(args, "--tag", tagList[i])
+	for i := range valueList {
+		args = append(args, cliArg, valueList[i])
 	}
 	return args
 }

@@ -23,7 +23,6 @@ apiVersion: k8up.io/v1
 kind: Snapshot
 metadata:
   name: 162e7a85
-  namespace: default
 spec:
   date: "2023-03-03T07:34:42Z"
   id: 162e7a85acbc14de93dad31a3699331cb32187ff0d7bd2227b7c4362a1d13a42
@@ -42,6 +41,8 @@ kind: Restore
 metadata:
   name: restore-test
 spec:
+  restoreMethod:
+    s3: ...
   snapshot: 162e7a85acbc14de93dad31a3699331cb32187ff0d7bd2227b7c4362a1d13a42
   backend:
     ...
@@ -60,15 +61,16 @@ kind: Restore
 metadata:
   name: restore-test
 spec:
-  s3:
-    endpoint: http://localhost:9000
-    bucket: restore
-    accessKeyIDSecretRef:
-      name: backup-credentials
-      key: username
-    secretAccessKeySecretRef:
-      name: backup-credentials
-      key: password
+  restoreMethod:
+    s3:
+      endpoint: http://localhost:9000
+      bucket: restore
+      accessKeyIDSecretRef:
+        name: backup-credentials
+        key: username
+      secretAccessKeySecretRef:
+        name: backup-credentials
+        key: password
   backend:
     repoPasswordSecretRef:
       name: backup-repo
@@ -129,7 +131,6 @@ apiVersion: k8up.io/v1
 kind: Restore
 metadata:
   name: restore-test-mfw
-  namespace: snapshot-test
 spec:
   restoreMethod:
     folder:
@@ -148,6 +149,10 @@ spec:
         name: backup-credentials
         key: password
 ----
+
+By default, there is no check to ensure that the selected snapshot actually contains data of the specified PVC. This happens because a separate snapshot gets created for each PVC and PreBackupPod, which is why `spec.paths` can be set to a list of paths which must be present in the selected snapshot. In the case of PVC snapshots the path always has the structure `/data/$claimName`, which in the above example equates to `paths: ["/data/mfw-restore"]`.
+
+To restore from a snapshot older then latest, one can specify `spec.restoreTimeFilter` above, which takes a date string in the form of `YYYY-MM-DD hh:mm:ss` or any prefix of this. This way, the latest snapshot whose timestamp matches this pattern. So for example `2026-03-18` would use the latest snapshot from that day. In the case that no matching snapshot exists, the system will fall back to the default behaviour of using the latest snapshot overall.
 
 === Restore to PVC as non-root user
 
@@ -477,15 +482,15 @@ spec:
   backend:
     s3: {}
 
-  restoreMethod:
-    s3: {}
-
     envFrom:
       - configMapRef:
           name: restore-cert
     volumeMounts:
       - name: ca-tls
         mountPath: /mnt/ca/
+
+  restoreMethod:
+    s3: {}
 
   podSecurityContext:
     fsGroup: 1000
@@ -814,15 +819,15 @@ spec:
   backend:
     s3: {}
 
-  restoreMethod:
-    s3: {}
-
     envFrom:
       - configMapRef:
           name: restore-cert
     volumeMounts:
       - name: client-tls
         mountPath: /mnt/tls/
+
+  restoreMethod:
+    s3: {}
 
   podSecurityContext:
     fsGroup: 1000

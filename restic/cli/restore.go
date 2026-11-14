@@ -8,9 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"path"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -35,11 +33,13 @@ type RestoreType string
 
 // RestoreOptions holds options for a single restore, like type and destination.
 type RestoreOptions struct {
-	RestoreType   RestoreType
-	RestoreDir    string
-	RestoreFilter string
-	Verify        bool
-	S3Destination S3Bucket
+	RestoreType       RestoreType
+	RestoreDir        string
+	RestoreFilter     string
+	RestoreTimeFilter string
+	Delete            bool
+	Verify            bool
+	S3Destination     S3Bucket
 }
 
 type S3Bucket struct {
@@ -70,23 +70,27 @@ type fileNode struct {
 }
 
 // Restore triggers a restore of a snapshot
-func (r *Restic) Restore(snapshotID string, options RestoreOptions, tags ArrayOpts) error {
+func (r *Restic) Restore(snapshotID string, options RestoreOptions, tags ArrayOpts, paths ArrayOpts) error {
 	restorelogger := r.logger.WithName("restore")
 
 	restorelogger.Info("restore initialised")
 
-	if len(tags) > 0 {
+	if len(tags) > 0 && len(paths) > 0 {
+		restorelogger.Info("loading snapshots", "tags", tags.String, "paths", paths.String)
+	} else if len(tags) > 0 {
 		restorelogger.Info("loading snapshots", "tags", tags.String)
+	} else if len(paths) > 0 {
+		restorelogger.Info("loading snapshots", "paths", paths.String)
 	} else {
 		restorelogger.Info("loading all snapshots from repository")
 	}
 
-	err := r.Snapshots(tags)
+	err := r.Snapshots(tags, paths)
 	if err != nil {
 		return err
 	}
 
-	latestSnap, err := r.getLatestSnapshot(snapshotID, restorelogger)
+	latestSnap, err := r.getLatestSnapshot(snapshotID, options.RestoreTimeFilter, restorelogger)
 	if err != nil {
 		return err
 	}
@@ -94,7 +98,7 @@ func (r *Restic) Restore(snapshotID string, options RestoreOptions, tags ArrayOp
 	var stats *RestoreStats
 	switch options.RestoreType {
 	case FolderRestore:
-		err = r.folderRestore(options.RestoreDir, latestSnap, options.RestoreFilter, options.Verify, restorelogger)
+		err = r.folderRestore(options.RestoreDir, latestSnap, options.RestoreFilter, options.Delete, options.Verify, restorelogger)
 		stats = &RestoreStats{
 			RestoreLocation: options.RestoreDir,
 			RestoredFiles:   []string{"not supported for folder restores"},
@@ -118,7 +122,7 @@ func (r *Restic) Restore(snapshotID string, options RestoreOptions, tags ArrayOp
 	return err
 }
 
-func (r *Restic) getLatestSnapshot(snapshotID string, log logr.Logger) (dto.Snapshot, error) {
+func (r *Restic) getLatestSnapshot(snapshotID string, timeFilter string, log logr.Logger) (dto.Snapshot, error) {
 	snapshot := dto.Snapshot{}
 
 	if len(r.snapshots) == 0 {
@@ -128,6 +132,20 @@ func (r *Restic) getLatestSnapshot(snapshotID string, log logr.Logger) (dto.Snap
 	}
 
 	if snapshotID == "" {
+		if timeFilter != "" {
+			log.Info("no snapshot defined, but time filter specified; using filter match or latest")
+
+			for i := len(r.snapshots) - 1; i >= 0; i-- {
+				snapshot = r.snapshots[i]
+				timeString := snapshot.Time.String()
+
+				if strings.HasPrefix(timeString, timeFilter) {
+					log.Info("Found snapshot matching timeFilter", "id", snapshot.ID, "created at", timeString)
+					return snapshot, nil
+				}
+			}
+		}
+
 		log.Info("no snapshot defined, using latest one")
 		snapshot = r.snapshots[len(r.snapshots)-1]
 		log.Info("found snapshot", "date", snapshot.Time)
@@ -146,8 +164,8 @@ func (r *Restic) getLatestSnapshot(snapshotID string, log logr.Logger) (dto.Snap
 	return snapshot, err
 }
 
-func (r *Restic) folderRestore(restoreDir string, snapshot dto.Snapshot, restoreFilter string, verify bool, log logr.Logger) error {
-	var linkedDir string
+func (r *Restic) folderRestore(restoreDir string, snapshot dto.Snapshot, restoreFilter string, delete bool, verify bool, log logr.Logger) error {
+	var snap string
 
 	singleFile, err := r.isRestoreSingleFile(log, snapshot)
 	if err != nil {
@@ -155,36 +173,30 @@ func (r *Restic) folderRestore(restoreDir string, snapshot dto.Snapshot, restore
 	}
 
 	if !singleFile && cfg.Config.RestoreTrimPath {
-		restoreRoot, err := r.linkRestorePaths(snapshot, restoreDir)
-		if err != nil {
-			return err
-		}
+		restoreRoot := r.trimRestorePath(snapshot)
 
-		defer func(path string) {
-			err := os.RemoveAll(path)
-			if err != nil {
-				log.Error(err, "unable to clean up the files", "path", path)
-			}
-		}(restoreRoot)
-		linkedDir = restoreRoot
+		snap = fmt.Sprintf("%s:%s", snapshot.ID, restoreRoot)
 	} else {
-		linkedDir = restoreDir
+		snap = snapshot.ID
 	}
 
 	log.Info("folder restore",
 		"restoreDir", restoreDir,
 		"trimPath", cfg.Config.RestoreTrimPath,
-		"linkedDir", linkedDir,
 		"restoreFilter", restoreFilter,
 		"snapshotID", snapshot.ID)
 
-	args := []string{snapshot.ID, "--target", linkedDir}
+	args := []string{snap, "--target", restoreDir}
 	if restoreFilter != "" {
 		args = append(args, "--include", restoreFilter)
 	}
 
 	if verify {
 		args = append(args, "--verify")
+	}
+
+	if delete {
+		args = append(args, "--delete")
 	}
 
 	resticRestoreLogger := log.WithName("restic")
@@ -201,37 +213,13 @@ func (r *Restic) folderRestore(restoreDir string, snapshot dto.Snapshot, restore
 	return nil
 }
 
-// linkRestorePaths will trim away the first two levels of the snapshotpath
-// then create the first level as a folder in the temp dir and the second
-// level as a symlink pointing to the mounted volume (usually /restore). It
-// returns that temp path as the string used for the actual restore.This way the
-// root of the backed up PVC will be the root of the restored PVC thus creating
-// a carbon copy of the original and ready to be used again.
-func (r *Restic) linkRestorePaths(snapshot dto.Snapshot, restoreDir string) (string, error) {
+// trimRestorePath will trim away the first two levels of the snapshotpath.
+// Previously k8up did a symlink to the correct path to trim away the full path.
+// However as of restic >= 0.16.0 this won't work anymore, but it added a feature
+// to trim the paths.
+func (r *Restic) trimRestorePath(snapshot dto.Snapshot) string {
 	// restic snapshots only every contain exactly one path
-	snapshotPath := snapshot.Paths[0]
-	splitted := strings.Split(snapshotPath, "/")
-	joined := filepath.Join(splitted[:3]...)
-	restoreRoot := filepath.Join(os.TempDir(), "restore")
-
-	absolute := filepath.Join(restoreRoot, joined)
-	makePath := filepath.Dir(absolute)
-
-	err := os.MkdirAll(restoreDir, os.ModeDir+os.ModePerm)
-	if err != nil {
-		return "", err
-	}
-	err = os.MkdirAll(makePath, os.ModeDir+os.ModePerm)
-	if err != nil {
-		return "", err
-	}
-
-	err = os.Symlink(restoreDir, absolute)
-	if err != nil {
-		return "", err
-	}
-
-	return restoreRoot, nil
+	return snapshot.Paths[0]
 }
 
 func (r *Restic) isRestoreSingleFile(log logr.Logger, snapshot dto.Snapshot) (bool, error) {
@@ -332,7 +320,7 @@ func (r *Restic) s3Restore(log logr.Logger, s3Options S3Bucket, snapshot dto.Sna
 }
 
 func (r *Restic) s3Transmission(log logr.Logger, stats *RestoreStats, s3writer *io.PipeWriter) error {
-	latestSnap, err := r.getLatestSnapshot(stats.SnapshotID, log)
+	latestSnap, err := r.getLatestSnapshot(stats.SnapshotID, "", log)
 	if err != nil {
 		return err
 	}

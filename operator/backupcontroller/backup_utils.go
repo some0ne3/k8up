@@ -165,7 +165,7 @@ func (b *BackupExecutor) createServiceAccountAndBinding(ctx context.Context) err
 func (b *BackupExecutor) setupArgs(userArgs []string) []string {
 	args := []string{"-varDir", cfg.Config.PodVarDir}
 	if len(b.backup.Spec.Tags) > 0 {
-		args = append(args, executor.BuildTagArgs(b.backup.Spec.Tags)...)
+		args = append(args, executor.BuildListArgs("--tag", b.backup.Spec.Tags)...)
 	}
 	if b.backup.Spec.Backend != nil {
 		args = append(args, utils.AppendTLSOptionsArgs(b.backup.Spec.Backend.TLSOptions)...)
@@ -183,14 +183,19 @@ func (b *BackupExecutor) setupEnvVars() ([]corev1.EnvVar, error) {
 			for key, value := range b.backup.Spec.Backend.GetCredentialEnv() {
 				vars.SetEnvVarSource(key, value)
 			}
-			vars.SetString(cfg.ResticRepositoryEnvName, b.backup.Spec.Backend.String())
 		}
+		vars.SetString(cfg.ResticRepositoryEnvName, b.Repository)
 	}
 
 	vars.SetStringOrDefault("STATS_URL", b.backup.Spec.StatsURL, cfg.Config.GlobalStatsURL)
 	vars.SetStringOrDefault("PROM_URL", b.backup.Spec.PromURL, cfg.Config.PromURL)
+	vars.SetStringOrDefault("CLUSTER_NAME", b.backup.Spec.ClusterName, cfg.Config.ClusterName)
 	vars.SetString("BACKUPCOMMAND_ANNOTATION", cfg.Config.BackupCommandAnnotation)
 	vars.SetString("FILEEXTENSION_ANNOTATION", cfg.Config.FileExtensionAnnotation)
+
+	if cfg.Config.SkipSnapshotSync {
+		vars.SetString("BACKUP_SKIP_SNAPSHOT_SYNC", "true")
+	}
 
 	err := vars.Merge(executor.DefaultEnv(b.backup.GetNamespace()))
 	if err != nil {

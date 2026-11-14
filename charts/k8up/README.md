@@ -1,6 +1,6 @@
 # k8up
 
-![Version: 4.8.4](https://img.shields.io/badge/Version-4.8.4-informational?style=flat-square)
+![Version: 4.10.0](https://img.shields.io/badge/Version-4.10.0-informational?style=flat-square)
 
 Kubernetes and OpenShift Backup Operator based on restic
 
@@ -12,10 +12,6 @@ Kubernetes and OpenShift Backup Operator based on restic
 helm repo add k8up-io https://k8up-io.github.io/k8up
 helm install k8up k8up-io/k8up
 ```
-```bash
-kubectl apply -f https://github.com/k8up-io/k8up/releases/download/k8up-4.8.4/k8up-crd.yaml --server-side
-```
-
 <!---
 The README.md file is automatically generated with helm-docs!
 
@@ -24,8 +20,9 @@ Edit the README.gotmpl.md template instead.
 
 ## Handling CRDs
 
-* Always upgrade the CRDs before upgrading the Helm release.
-* Watch out for breaking changes in the K8up release notes.
+Previously, the CRDs had to be installed separately, but they're now included in the Helm chart.
+
+Watch out for breaking changes in the K8up [release notes](https://github.com/k8up-io/k8up/releases).
 
 ## Source Code
 
@@ -41,14 +38,18 @@ Document your changes in values.yaml and let `make docs:helm` generate this sect
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | affinity | object | `{}` |  |
-| cleanup.pullPolicy | string | `"IfNotPresent"` | Cleanup-job image pull policy |
-| cleanup.registry | string | `"docker.io"` | Cleanup-job image registry |
-| cleanup.repository | string | `"bitnami/kubectl"` | Cleanup-job image repository |
-| cleanup.tag | string | `"latest"` | Cleanup-job image tag (version) |
+| cleanup.affinity | object | `{}` | Cleanup-job affinity |
+| cleanup.nodeSelector | object | `{}` | Cleanup-job node selector |
+| cleanup.pullPolicy | string | `""` | Cleanup-job image pull policy *deprecated*. Will default to image.pullPolicy |
+| cleanup.registry | string | `""` | Cleanup-job image registry *deprecated*. Will default to image.registry |
+| cleanup.repository | string | `""` | Cleanup-job image repository *deprecated*. Will default to image.repository |
+| cleanup.resources | object | `{}` | Cleanup-job resources |
+| cleanup.tag | string | `""` | Cleanup-job image tag (version) *deprecated*. Will default to image.tag |
+| cleanup.tolerations | list | `[]` | Cleanup-job tolerations |
 | image.pullPolicy | string | `"IfNotPresent"` | Operator image pull policy |
 | image.registry | string | `"ghcr.io"` | Operator image registry |
 | image.repository | string | `"k8up-io/k8up"` | Operator image repository |
-| image.tag | string | `"v2.12.0"` | Operator image tag (version) |
+| image.tag | string | `"v2.16.0"` | Operator image tag (version) |
 | imagePullSecrets | list | `[]` |  |
 | k8up.backupImage.repository | string | `""` | The backup runner image repository. Defaults to `{image.registry}/{image.repository}`. Specify an image repository including registry, e.g. `example.com/repo/image` |
 | k8up.backupImage.tag | string | `""` | The backup runner image tag Defaults to `{image.tag}` |
@@ -60,6 +61,8 @@ Document your changes in values.yaml and let `make docs:helm` generate this sect
 | k8up.globalResources.requests.cpu | string | `""` | Global CPU resource requests applied to jobs. See [supported units][resource-units]. |
 | k8up.globalResources.requests.memory | string | `""` | Global Memory resource requests applied to jobs. See [supported units][resource-units]. |
 | k8up.operatorNamespace | string | `""` | Specifies the namespace in which K8up's `EffectiveSchedules` are stored. Defaults to release namespace if left empty. |
+| k8up.repositorySecretName | string | `""` | Specifies the name of the Secret that contains repository configuration values (e.g. S3 endpoint and bucket). Defaults to `k8up-repo` if left empty. |
+| k8up.skipSnapshotSync | bool | `false` | Specifies whether K8up should skip synchronizing Snapshot custom resources to the cluster after backup or prune operations. When enabled, the operator passes `BACKUP_SKIP_SNAPSHOT_SYNC=true` to backup and prune job pods. Webhook notifications are still sent. |
 | k8up.skipWithoutAnnotation | bool | `false` | Specifies whether K8up should ignore PVCs without the backup annotation (by default, `k8up.io/backup`) |
 | k8up.timezone | string | `""` | Specifies the timezone K8up is using for scheduling. Empty value defaults to the timezone in which Kubernetes is deployed. Accepts `tz database` compatible entries, e.g. `Europe/Zurich` |
 | metrics.grafanaDashboard.additionalLabels | object | `{}` | Add labels to the Grafana Dashboard object |
@@ -81,6 +84,7 @@ Document your changes in values.yaml and let `make docs:helm` generate this sect
 | metrics.serviceMonitor.enabled | bool | `false` | Whether to enable ServiceMonitor manifests for [Prometheus Operator][prometheus-operator] |
 | metrics.serviceMonitor.namespace | string | `""` | If the object should be installed in a different namespace than operator |
 | metrics.serviceMonitor.scrapeInterval | string | `"60s"` | Scrape interval to collect metrics |
+| namespaceOverride | string | `""` | Override the namespace for namespaced resources in this chart. |
 | nodeSelector | object | `{}` |  |
 | podAnnotations | object | `{}` | Annotations to add to the Pod spec. |
 | podSecurityContext | object | `{}` | Security context to add to the Pod spec. |

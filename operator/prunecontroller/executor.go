@@ -73,7 +73,7 @@ func (p *PruneExecutor) jobName() string {
 func (p *PruneExecutor) setupArgs() []string {
 	args := []string{"-varDir", cfg.Config.PodVarDir, "-prune"}
 	if len(p.prune.Spec.Retention.Tags) > 0 {
-		args = append(args, executor.BuildTagArgs(p.prune.Spec.Retention.Tags)...)
+		args = append(args, executor.BuildListArgs("--tag", p.prune.Spec.Retention.Tags)...)
 	}
 	if p.prune.Spec.Backend != nil {
 		args = append(args, utils.AppendTLSOptionsArgs(p.prune.Spec.Backend.TLSOptions)...)
@@ -88,7 +88,7 @@ func (p *PruneExecutor) Exclusive() bool {
 }
 
 func (p *PruneExecutor) cleanupOldPrunes(ctx context.Context, prune *k8upv1.Prune) {
-	p.CleanupOldResources(ctx, &k8upv1.PruneList{}, prune.Namespace, prune)
+	p.CleanupOldResources(ctx, &k8upv1.PruneList{}, prune)
 }
 
 func (p *PruneExecutor) setupEnvVars(ctx context.Context, prune *k8upv1.Prune) []corev1.EnvVar {
@@ -131,10 +131,14 @@ func (p *PruneExecutor) setupEnvVars(ctx context.Context, prune *k8upv1.Prune) [
 		for key, value := range prune.Spec.Backend.GetCredentialEnv() {
 			vars.SetEnvVarSource(key, value)
 		}
-		vars.SetString(cfg.ResticRepositoryEnvName, prune.Spec.Backend.String())
 	}
+	vars.SetString(cfg.ResticRepositoryEnvName, p.Repository)
 
 	vars.SetString("PROM_URL", cfg.Config.PromURL)
+
+	if cfg.Config.SkipSnapshotSync {
+		vars.SetString("BACKUP_SKIP_SNAPSHOT_SYNC", "true")
+	}
 
 	err := vars.Merge(executor.DefaultEnv(p.Obj.GetNamespace()))
 	if err != nil {

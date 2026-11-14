@@ -2,6 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ include "k8up.fullname" . }}
+  namespace: {{ include "k8up.namespace" . }}
   labels:
 {{ include "k8up.labels" . | indent 4 }}
 spec:
@@ -40,6 +41,10 @@ spec:
               value: "{{ .Values.k8up.enableLeaderElection }}"
             - name: BACKUP_SKIP_WITHOUT_ANNOTATION
               value: "{{ .Values.k8up.skipWithoutAnnotation }}"
+            - name: BACKUP_GLOBAL_SKIP_SNAPSHOT_SYNC
+              value: "{{ .Values.k8up.skipSnapshotSync }}"
+            - name: BACKUP_REPOSITORY_SECRET_NAME
+              value: "{{ .Values.k8up.repositorySecretName | default "k8up-repo" }}"
             - name: BACKUP_OPERATOR_NAMESPACE
           {{- if .Values.k8up.operatorNamespace }}
               value: "{{ .Values.k8up.operatorNamespace }}"
@@ -49,19 +54,19 @@ spec:
                   fieldPath: metadata.namespace
           {{- end }}
           {{- with .Values.k8up.globalResources.requests.cpu }}
-            - name: BACKUP_GLOBALCPU_REQUEST
+            - name: BACKUP_GLOBAL_CPU_REQUEST
               value: {{ . }}
           {{- end }}
           {{- with .Values.k8up.globalResources.requests.memory }}
-            - name: BACKUP_GLOBALMEMORY_REQUEST
+            - name: BACKUP_GLOBAL_MEMORY_REQUEST
               value: {{ . }}
           {{- end }}
           {{- with .Values.k8up.globalResources.limits.cpu }}
-            - name: BACKUP_GLOBALCPU_LIMIT
+            - name: BACKUP_GLOBAL_CPU_LIMIT
               value: {{ . }}
           {{- end }}
           {{- with .Values.k8up.globalResources.limits.memory }}
-            - name: BACKUP_GLOBALMEMORY_LIMIT
+            - name: BACKUP_GLOBAL_MEMORY_LIMIT
               value: {{ . }}
           {{- end }}
           {{- if .Values.k8up.envVars }}
