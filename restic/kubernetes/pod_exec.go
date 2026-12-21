@@ -20,7 +20,7 @@ import (
 )
 
 type ExecData struct {
-	Reader *io.PipeReader
+	Reader *os.File
 }
 
 // PodExec sends the command to the specified pod
@@ -79,28 +79,32 @@ func PodExec(pod BackupPod, log logr.Logger) (*ExecData, error) {
 		}
 	}
 
-	var stdoutReader, stdoutWriter = io.Pipe()
-	go func() {
-		err := exec.StreamWithContext(context.Background(), remotecommand.StreamOptions{
-			Stdin:  nil,
-			Stdout: stdoutWriter,
-			Stderr: logging.NewErrorWriter(log.WithName(pod.PodName)),
-			Tty:    false,
-		})
+	// Spool the whole stream to disk before restic reads it. Piped straight
+	// into restic, the websocket read loop blocks while restic is still loading
+	// the repo index (minutes on slow backends), so it can't answer heartbeats
+	// and the stream dies after ~60s for any dump bigger than the pipe buffers.
+	// ponytail: needs free space in /tmp for the full dump.
+	spool, err := os.CreateTemp("", "k8up-exec-")
+	if err != nil {
+		return nil, fmt.Errorf("can't create spool file: %w", err)
+	}
+	_ = os.Remove(spool.Name()) // freed once the fd is closed
 
-		stdoutWriter.Close()
-
-		if err != nil {
-			execLogger.Error(err, "streaming data failed", "namespace", pod.Namespace, "pod", pod.PodName)
-			// we just completely hard fail the whole backup pod
-			os.Exit(1)
-			return
-		}
-	}()
-
-	data := &ExecData{
-		Reader: stdoutReader,
+	err = exec.StreamWithContext(context.Background(), remotecommand.StreamOptions{
+		Stdin:  nil,
+		Stdout: spool,
+		Stderr: logging.NewErrorWriter(log.WithName(pod.PodName)),
+		Tty:    false,
+	})
+	if err != nil {
+		spool.Close()
+		execLogger.Error(err, "streaming data failed", "namespace", pod.Namespace, "pod", pod.PodName)
+		return nil, err
+	}
+	if _, err := spool.Seek(0, io.SeekStart); err != nil {
+		spool.Close()
+		return nil, err
 	}
 
-	return data, nil
+	return &ExecData{Reader: spool}, nil
 }

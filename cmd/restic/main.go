@@ -339,6 +339,7 @@ func backupAnnotatedPod(pod kubernetes.BackupPod, mainLogger logr.Logger, hostna
 	if err != nil {
 		return fmt.Errorf("error occurred during data stream from k8s: %w", err)
 	}
+	defer data.Reader.Close()
 	filename := fmt.Sprintf("/%s-%s", hostname, pod.ContainerName)
 	err = resticCLI.StdinBackup(data, filename, pod.FileExtension, cfg.Config.Tags)
 	if err != nil {
